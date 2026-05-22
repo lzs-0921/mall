@@ -69,9 +69,41 @@ public class UserServiceImpl implements UserService {
         return buildLoginVO(user, StpUtil.getTokenValue());
     }
 
-    @Override public LoginVO login(UserLoginDTO dto) { throw new UnsupportedOperationException(); }
-    @Override public void logout() { throw new UnsupportedOperationException(); }
-    @Override public UserDetailVO me() { throw new UnsupportedOperationException(); }
+    @Override
+    public LoginVO login(UserLoginDTO dto) {
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>()
+                .eq(User::getUsername, dto.getUsername()));
+        if (user == null || !PasswordUtil.matches(dto.getPassword(), user.getPassword())) {
+            throw new BizException(ResultCode.USER_PASSWORD_WRONG);
+        }
+        if (user.getStatus() == null || user.getStatus() != 1) {
+            throw new BizException(ResultCode.FORBIDDEN, "账号已禁用");
+        }
+        StpUtil.login(user.getId());
+        return buildLoginVO(user, StpUtil.getTokenValue());
+    }
+
+    @Override
+    public void logout() {
+        StpUtil.logout();
+    }
+
+    @Override
+    public UserDetailVO me() {
+        Long uid = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(uid);
+        if (user == null) {
+            throw new BizException(ResultCode.USER_NOT_EXIST);
+        }
+        UserVO uv = new UserVO();
+        BeanUtil.copyProperties(user, uv);
+        UserDetailVO d = new UserDetailVO();
+        d.setUser(uv);
+        d.setRoles(roleService.codesByUserId(uid));
+        d.setPerms(menuService.permsByUserId(uid));
+        d.setMenus(menuService.menuTreeByUserId(uid));
+        return d;
+    }
     @Override public void updateProfile(UserUpdateDTO dto) { throw new UnsupportedOperationException(); }
     @Override public void changePassword(UserPasswordDTO dto) { throw new UnsupportedOperationException(); }
     @Override public PageVO<UserVO> page(UserQueryDTO query) { throw new UnsupportedOperationException(); }

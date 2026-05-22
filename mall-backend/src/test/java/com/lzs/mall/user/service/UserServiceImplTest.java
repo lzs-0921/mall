@@ -86,4 +86,91 @@ class UserServiceImplTest {
             stp.verify(() -> StpUtil.login(100L));
         }
     }
+
+    @Test
+    void login_should_fail_when_user_not_exist() {
+        when(userMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        com.lzs.mall.user.dto.UserLoginDTO d = new com.lzs.mall.user.dto.UserLoginDTO();
+        d.setUsername("ghost");
+        d.setPassword("x");
+        assertThatThrownBy(() -> service.login(d))
+                .isInstanceOf(BizException.class)
+                .hasMessageContaining("用户名或密码错误");
+    }
+
+    @Test
+    void login_should_fail_when_password_wrong() {
+        User u = new User();
+        u.setId(1L);
+        u.setUsername("alice");
+        u.setPassword(com.lzs.mall.common.util.PasswordUtil.encode("right"));
+        u.setStatus(1);
+        when(userMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(u);
+        com.lzs.mall.user.dto.UserLoginDTO d = new com.lzs.mall.user.dto.UserLoginDTO();
+        d.setUsername("alice");
+        d.setPassword("wrong");
+        assertThatThrownBy(() -> service.login(d))
+                .isInstanceOf(BizException.class)
+                .hasMessageContaining("用户名或密码错误");
+    }
+
+    @Test
+    void login_should_fail_when_user_disabled() {
+        User u = new User();
+        u.setId(1L);
+        u.setPassword(com.lzs.mall.common.util.PasswordUtil.encode("x"));
+        u.setStatus(0);
+        when(userMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(u);
+        com.lzs.mall.user.dto.UserLoginDTO d = new com.lzs.mall.user.dto.UserLoginDTO();
+        d.setUsername("alice");
+        d.setPassword("x");
+        assertThatThrownBy(() -> service.login(d))
+                .isInstanceOf(BizException.class)
+                .hasMessageContaining("账号已禁用");
+    }
+
+    @Test
+    void login_should_succeed_and_return_token() {
+        User u = new User();
+        u.setId(7L);
+        u.setUsername("alice");
+        u.setPassword(com.lzs.mall.common.util.PasswordUtil.encode("ok"));
+        u.setStatus(1);
+        when(userMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(u);
+        try (MockedStatic<StpUtil> stp = Mockito.mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getTokenValue).thenReturn("T-1");
+            when(roleService.codesByUserId(7L)).thenReturn(java.util.Collections.singletonList("USER"));
+            when(menuService.permsByUserId(7L)).thenReturn(java.util.Collections.emptyList());
+            when(menuService.menuTreeByUserId(7L)).thenReturn(java.util.Collections.emptyList());
+
+            com.lzs.mall.user.dto.UserLoginDTO d = new com.lzs.mall.user.dto.UserLoginDTO();
+            d.setUsername("alice");
+            d.setPassword("ok");
+            LoginVO vo = service.login(d);
+
+            assertThat(vo.getToken()).isEqualTo("T-1");
+            assertThat(vo.getUserDetail().getUser().getId()).isEqualTo(7L);
+            stp.verify(() -> StpUtil.login(7L));
+        }
+    }
+
+    @Test
+    void me_should_return_current_user_detail() {
+        User u = new User();
+        u.setId(9L);
+        u.setUsername("bob");
+        u.setStatus(1);
+        when(userMapper.selectById(9L)).thenReturn(u);
+        try (MockedStatic<StpUtil> stp = Mockito.mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(9L);
+            when(roleService.codesByUserId(9L)).thenReturn(java.util.Collections.singletonList("ADMIN"));
+            when(menuService.permsByUserId(9L)).thenReturn(java.util.Collections.singletonList("user:edit"));
+            when(menuService.menuTreeByUserId(9L)).thenReturn(java.util.Collections.emptyList());
+
+            com.lzs.mall.user.vo.UserDetailVO d = service.me();
+            assertThat(d.getUser().getUsername()).isEqualTo("bob");
+            assertThat(d.getRoles()).containsExactly("ADMIN");
+            assertThat(d.getPerms()).containsExactly("user:edit");
+        }
+    }
 }
