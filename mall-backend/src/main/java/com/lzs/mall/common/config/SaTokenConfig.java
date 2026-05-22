@@ -14,8 +14,8 @@ public class SaTokenConfig implements WebMvcConfigurer {
                 .addPathPatterns("/**")
                 .excludePathPatterns(
                         "/health",
-                        "/api/v1/users/register",
-                        "/api/v1/users/login",
+                        "/users/register",
+                        "/users/login",
                         "/doc.html",
                         "/v3/api-docs/**",
                         "/swagger-ui/**",
