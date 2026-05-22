@@ -381,9 +381,41 @@ CREATE TABLE sys_log (
 
 -- ---------- 种子数据 ----------
 
+-- 角色
 INSERT INTO ums_role (id, name, code, description) VALUES
   (1, '管理员',   'ADMIN',    '系统管理员'),
   (2, '运营',     'OPERATOR', '运营人员'),
   (3, '普通用户', 'USER',     '普通注册用户');
 
--- 默认管理员账号 admin/123456（BCrypt 由 P1 注册逻辑写入，本 SQL 不预置密码）
+-- 默认 admin/123456 (BCrypt)
+INSERT INTO ums_user (id, username, password, nickname, status)
+VALUES (1, 'admin', '$2a$10$8h8tiGwz5dyKtPHRD7kcTO5u34dMDbEBiQMaQZsKDGkKoBpfjQQj2', '超级管理员', 1);
+
+-- admin → ADMIN
+INSERT INTO ums_user_role (user_id, role_id) VALUES (1, 1);
+
+-- 菜单 (type: 1=目录 2=菜单 3=按钮)
+INSERT INTO ums_menu (id, parent_id, name, path, component, perm_code, type, sort) VALUES
+  (100, 0,   '系统管理', '/system',       NULL,                NULL,                1, 100),
+  (200, 0,   '用户管理', '/users',        NULL,                NULL,                1, 200);
+
+INSERT INTO ums_menu (id, parent_id, name, path, component, perm_code, type, sort) VALUES
+  (110, 100, '角色管理', '/system/roles', 'system/RoleList',   NULL,                2, 110),
+  (111, 110, '角色查询', NULL,            NULL,                'role:list',         3, 111),
+  (112, 110, '角色编辑', NULL,            NULL,                'role:edit',         3, 112),
+  (113, 110, '角色删除', NULL,            NULL,                'role:delete',       3, 113),
+  (114, 110, '分配菜单', NULL,            NULL,                'role:assignMenu',   3, 114),
+  (120, 100, '菜单管理', '/system/menus', 'system/MenuList',   NULL,                2, 120),
+  (121, 120, '菜单查询', NULL,            NULL,                'menu:list',         3, 121),
+  (122, 120, '菜单编辑', NULL,            NULL,                'menu:edit',         3, 122),
+  (123, 120, '菜单删除', NULL,            NULL,                'menu:delete',       3, 123);
+
+INSERT INTO ums_menu (id, parent_id, name, path, component, perm_code, type, sort) VALUES
+  (210, 200, '用户列表', '/users/list',   'users/UserList',    NULL,                2, 210),
+  (211, 210, '用户查询', NULL,            NULL,                'user:list',         3, 211),
+  (212, 210, '启用禁用', NULL,            NULL,                'user:edit',         3, 212),
+  (213, 210, '分配角色', NULL,            NULL,                'user:assignRole',   3, 213);
+
+-- ADMIN 拥有全部菜单
+INSERT INTO ums_role_menu (role_id, menu_id)
+SELECT 1, id FROM ums_menu;
