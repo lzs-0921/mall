@@ -136,9 +136,59 @@ public class UserServiceImpl implements UserService {
         userMapper.updateById(patch);
         StpUtil.logout();
     }
-    @Override public PageVO<UserVO> page(UserQueryDTO query) { throw new UnsupportedOperationException(); }
-    @Override public void changeStatus(Long userId, Integer status) { throw new UnsupportedOperationException(); }
-    @Override public void assignRoles(UserRoleAssignDTO dto) { throw new UnsupportedOperationException(); }
+    @Override
+    public PageVO<UserVO> page(UserQueryDTO query) {
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<User> page =
+                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(
+                        query.getPageNum(), query.getPageSize());
+        LambdaQueryWrapper<User> w = new LambdaQueryWrapper<>();
+        if (cn.hutool.core.util.StrUtil.isNotBlank(query.getUsername())) {
+            w.like(User::getUsername, query.getUsername());
+        }
+        if (cn.hutool.core.util.StrUtil.isNotBlank(query.getPhone())) {
+            w.eq(User::getPhone, query.getPhone());
+        }
+        if (query.getStatus() != null) {
+            w.eq(User::getStatus, query.getStatus());
+        }
+        w.orderByDesc(User::getId);
+        page = userMapper.selectPage(page, w);
+        java.util.List<UserVO> records = page.getRecords().stream().map(u -> {
+            UserVO v = new UserVO();
+            BeanUtil.copyProperties(u, v);
+            return v;
+        }).collect(java.util.stream.Collectors.toList());
+        return PageVO.of(records, page.getTotal(), query.getPageNum(), query.getPageSize());
+    }
+
+    @Override
+    public void changeStatus(Long userId, Integer status) {
+        User exists = userMapper.selectById(userId);
+        if (exists == null) {
+            throw new BizException(ResultCode.USER_NOT_EXIST);
+        }
+        User patch = new User();
+        patch.setId(userId);
+        patch.setStatus(status);
+        userMapper.updateById(patch);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void assignRoles(UserRoleAssignDTO dto) {
+        User exists = userMapper.selectById(dto.getUserId());
+        if (exists == null) {
+            throw new BizException(ResultCode.USER_NOT_EXIST);
+        }
+        userRoleMapper.delete(new LambdaQueryWrapper<UserRole>()
+                .eq(UserRole::getUserId, dto.getUserId()));
+        for (Long rid : dto.getRoleIds()) {
+            UserRole ur = new UserRole();
+            ur.setUserId(dto.getUserId());
+            ur.setRoleId(rid);
+            userRoleMapper.insert(ur);
+        }
+    }
 
     private LoginVO buildLoginVO(User user, String token) {
         UserVO uv = new UserVO();

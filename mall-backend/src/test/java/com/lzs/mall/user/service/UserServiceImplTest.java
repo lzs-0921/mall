@@ -232,4 +232,59 @@ class UserServiceImplTest {
             verify(userMapper).updateById(any(User.class));
         }
     }
+
+    @Test
+    void page_should_return_paginated_result_without_password() {
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<User> page =
+                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 10);
+        User u = new User();
+        u.setId(1L);
+        u.setUsername("alice");
+        u.setPassword("hash");
+        page.setRecords(java.util.Arrays.asList(u));
+        page.setTotal(1L);
+        when(userMapper.selectPage(any(), any(LambdaQueryWrapper.class))).thenReturn(page);
+
+        com.lzs.mall.user.dto.UserQueryDTO q = new com.lzs.mall.user.dto.UserQueryDTO();
+        q.setPageNum(1L);
+        q.setPageSize(10L);
+        com.lzs.mall.common.result.PageVO<com.lzs.mall.user.vo.UserVO> result = service.page(q);
+
+        assertThat(result.getTotal()).isEqualTo(1L);
+        assertThat(result.getRecords()).hasSize(1);
+        assertThat(result.getRecords().get(0).getUsername()).isEqualTo("alice");
+    }
+
+    @Test
+    void changeStatus_should_update_status_field_only() {
+        when(userMapper.selectById(11L)).thenReturn(new User());
+        when(userMapper.updateById(any(User.class))).thenReturn(1);
+        service.changeStatus(11L, 0);
+        org.mockito.ArgumentCaptor<User> cap = org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userMapper).updateById(cap.capture());
+        assertThat(cap.getValue().getId()).isEqualTo(11L);
+        assertThat(cap.getValue().getStatus()).isEqualTo(0);
+    }
+
+    @Test
+    void changeStatus_should_fail_when_user_not_exist() {
+        when(userMapper.selectById(11L)).thenReturn(null);
+        assertThatThrownBy(() -> service.changeStatus(11L, 0))
+                .isInstanceOf(BizException.class);
+    }
+
+    @Test
+    void assignRoles_should_replace_all_user_roles() {
+        when(userMapper.selectById(20L)).thenReturn(new User());
+        when(userRoleMapper.delete(any(LambdaQueryWrapper.class))).thenReturn(2);
+        when(userRoleMapper.insert(any())).thenReturn(1);
+
+        com.lzs.mall.user.dto.UserRoleAssignDTO dto = new com.lzs.mall.user.dto.UserRoleAssignDTO();
+        dto.setUserId(20L);
+        dto.setRoleIds(java.util.Arrays.asList(1L, 2L, 3L));
+        service.assignRoles(dto);
+
+        verify(userRoleMapper, times(1)).delete(any(LambdaQueryWrapper.class));
+        verify(userRoleMapper, times(3)).insert(any());
+    }
 }
