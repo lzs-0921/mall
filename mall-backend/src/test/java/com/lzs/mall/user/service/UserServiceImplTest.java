@@ -173,4 +173,63 @@ class UserServiceImplTest {
             assertThat(d.getPerms()).containsExactly("user:edit");
         }
     }
+
+    @Test
+    void updateProfile_should_update_only_allowed_fields() {
+        User u = new User();
+        u.setId(5L);
+        u.setUsername("u5");
+        u.setPassword("hash");
+        when(userMapper.selectById(5L)).thenReturn(u);
+        when(userMapper.updateById(any(User.class))).thenReturn(1);
+        try (MockedStatic<StpUtil> stp = Mockito.mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(5L);
+            com.lzs.mall.user.dto.UserUpdateDTO dto = new com.lzs.mall.user.dto.UserUpdateDTO();
+            dto.setNickname("New");
+            dto.setEmail("a@b.com");
+            service.updateProfile(dto);
+            org.mockito.ArgumentCaptor<User> cap = org.mockito.ArgumentCaptor.forClass(User.class);
+            verify(userMapper).updateById(cap.capture());
+            assertThat(cap.getValue().getId()).isEqualTo(5L);
+            assertThat(cap.getValue().getNickname()).isEqualTo("New");
+            assertThat(cap.getValue().getEmail()).isEqualTo("a@b.com");
+            assertThat(cap.getValue().getPassword()).isNull();
+            assertThat(cap.getValue().getUsername()).isNull();
+        }
+    }
+
+    @Test
+    void changePassword_should_fail_when_old_password_wrong() {
+        User u = new User();
+        u.setId(5L);
+        u.setPassword(com.lzs.mall.common.util.PasswordUtil.encode("right"));
+        when(userMapper.selectById(5L)).thenReturn(u);
+        try (MockedStatic<StpUtil> stp = Mockito.mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(5L);
+            com.lzs.mall.user.dto.UserPasswordDTO dto = new com.lzs.mall.user.dto.UserPasswordDTO();
+            dto.setOldPassword("wrong");
+            dto.setNewPassword("newpass");
+            assertThatThrownBy(() -> service.changePassword(dto))
+                    .isInstanceOf(BizException.class)
+                    .hasMessageContaining("原密码错误");
+        }
+    }
+
+    @Test
+    void changePassword_should_succeed_and_kick_out_session() {
+        User u = new User();
+        u.setId(5L);
+        u.setPassword(com.lzs.mall.common.util.PasswordUtil.encode("right"));
+        when(userMapper.selectById(5L)).thenReturn(u);
+        when(userMapper.updateById(any(User.class))).thenReturn(1);
+        try (MockedStatic<StpUtil> stp = Mockito.mockStatic(StpUtil.class)) {
+            stp.when(StpUtil::getLoginIdAsLong).thenReturn(5L);
+            com.lzs.mall.user.dto.UserPasswordDTO dto = new com.lzs.mall.user.dto.UserPasswordDTO();
+            dto.setOldPassword("right");
+            dto.setNewPassword("newpass");
+            service.changePassword(dto);
+            stp.verify(StpUtil::logout);
+            verify(userMapper).updateById(any(User.class));
+        }
+    }
 }

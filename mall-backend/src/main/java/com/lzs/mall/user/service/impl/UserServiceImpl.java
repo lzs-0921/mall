@@ -104,8 +104,38 @@ public class UserServiceImpl implements UserService {
         d.setMenus(menuService.menuTreeByUserId(uid));
         return d;
     }
-    @Override public void updateProfile(UserUpdateDTO dto) { throw new UnsupportedOperationException(); }
-    @Override public void changePassword(UserPasswordDTO dto) { throw new UnsupportedOperationException(); }
+    @Override
+    public void updateProfile(UserUpdateDTO dto) {
+        Long uid = StpUtil.getLoginIdAsLong();
+        User exists = userMapper.selectById(uid);
+        if (exists == null) {
+            throw new BizException(ResultCode.USER_NOT_EXIST);
+        }
+        User patch = new User();
+        patch.setId(uid);
+        patch.setNickname(dto.getNickname());
+        patch.setPhone(dto.getPhone());
+        patch.setEmail(dto.getEmail());
+        patch.setAvatar(dto.getAvatar());
+        userMapper.updateById(patch);
+    }
+
+    @Override
+    public void changePassword(UserPasswordDTO dto) {
+        Long uid = StpUtil.getLoginIdAsLong();
+        User user = userMapper.selectById(uid);
+        if (user == null) {
+            throw new BizException(ResultCode.USER_NOT_EXIST);
+        }
+        if (!PasswordUtil.matches(dto.getOldPassword(), user.getPassword())) {
+            throw new BizException(ResultCode.PARAM_INVALID, "原密码错误");
+        }
+        User patch = new User();
+        patch.setId(uid);
+        patch.setPassword(PasswordUtil.encode(dto.getNewPassword()));
+        userMapper.updateById(patch);
+        StpUtil.logout();
+    }
     @Override public PageVO<UserVO> page(UserQueryDTO query) { throw new UnsupportedOperationException(); }
     @Override public void changeStatus(Long userId, Integer status) { throw new UnsupportedOperationException(); }
     @Override public void assignRoles(UserRoleAssignDTO dto) { throw new UnsupportedOperationException(); }
